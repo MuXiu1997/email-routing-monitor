@@ -2,8 +2,14 @@ import type { EmailRoutingLog } from '../types'
 import { Resend } from 'resend'
 import { FailureNotificationEmail } from '../emails/FailureNotification'
 
+export interface ResendConfig {
+  RESEND_API_KEY: string
+  RESEND_FROM: string
+  RESEND_TO: string
+}
+
 export async function sendResendNotification(
-  env: Env,
+  env: ResendConfig,
   failures: EmailRoutingLog[],
   totalFailed: number,
   dateStr: string,

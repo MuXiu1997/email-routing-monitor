@@ -1,38 +1,48 @@
 import dayjs from 'dayjs'
-import timezone from 'dayjs/plugin/timezone'
-import utc from 'dayjs/plugin/utc'
+import timezone from 'dayjs/plugin/timezone.js'
+import utc from 'dayjs/plugin/utc.js'
 import { getEmailRoutingRawLogs } from './services/cloudflare'
 import { sendResendNotification } from './services/resend'
+import { filterEmailFailures, getUtcDateRange } from './utils/monitor'
 
 dayjs.extend(utc)
 dayjs.extend(timezone)
+
+const REQUIRED_ENV_KEYS = [
+  'CF_API_TOKEN',
+  'ZONE_ID',
+  'TIMEZONE',
+  'RESEND_API_KEY',
+  'RESEND_FROM',
+  'RESEND_TO',
+] as const
+
+function assertRequiredEnv(env: Env) {
+  const missing = REQUIRED_ENV_KEYS.filter(key => !env[key]?.trim())
+  if (missing.length > 0)
+    throw new Error(`Missing required environment variables: ${missing.join(', ')}`)
+}
 
 /**
  * Get email forwarding failure details for a specific date
  */
 async function getEmailFailures(env: Env, date: dayjs.Dayjs) {
-  const dateStr = date.format('YYYY-MM-DD')
-  console.info(`[Monitor] Starting check for date: ${dateStr}`)
+  const tz = env.TIMEZONE
+  const { dateStr, datetimeStart, datetimeEnd } = getUtcDateRange(date, tz)
+
+  console.info(`[Monitor] Starting check for date: ${dateStr} (${tz}, UTC range: ${datetimeStart} ~ ${datetimeEnd})`)
 
   const rawResult = await getEmailRoutingRawLogs(
     env.CF_API_TOKEN,
     env.ZONE_ID,
-    `${dateStr}T00:00:00Z`,
-    `${dateStr}T23:59:59Z`,
+    datetimeStart,
+    datetimeEnd,
   )
 
   const logs = rawResult.viewer?.zones[0]?.emailRoutingAdaptive || []
-  const failures = logs.filter((log) => {
-    // Condition: errorDetail is not empty, or status is not delivered
-    const isPotentiallyFailed = (log.errorDetail && log.errorDetail !== '') || log.status !== 'delivered'
+  const { failures, recoveredCount } = filterEmailFailures(logs)
 
-    // Exception: action is worker, status is dropped, and errorDetail is empty
-    const isIgnoredWorkerDrop = log.action === 'worker' && log.status === 'dropped' && (!log.errorDetail || log.errorDetail === '')
-
-    return isPotentiallyFailed && !isIgnoredWorkerDrop
-  })
-
-  console.info(`[Monitor] Processed ${logs.length} logs, found ${failures.length} failures.`)
+  console.info(`[Monitor] Processed ${logs.length} logs, found ${failures.length} failures (${recoveredCount} recovered by retry).`)
 
   return {
     totalFailed: failures.length,
@@ -42,24 +52,24 @@ async function getEmailFailures(env: Env, date: dayjs.Dayjs) {
 }
 
 export default {
-  async scheduled(_, env, ctx) {
+  async scheduled(_, env) {
     console.log('[Cron] Scheduled trigger started')
-    const tz = env.TIMEZONE
-    const yesterday = dayjs().tz(tz).subtract(1, 'day')
+    assertRequiredEnv(env)
 
-    ctx.waitUntil((async () => {
-      try {
-        const { totalFailed, failures, dateStr } = await getEmailFailures(env, yesterday)
-        if (totalFailed > 0) {
-          await sendResendNotification(env, failures, totalFailed, dateStr)
-        }
-        else {
-          console.info(`[Monitor] No failures found for ${dateStr}.`)
-        }
+    const yesterday = dayjs().tz(env.TIMEZONE).subtract(1, 'day')
+
+    try {
+      const { totalFailed, failures, dateStr } = await getEmailFailures(env, yesterday)
+      if (totalFailed > 0) {
+        await sendResendNotification(env, failures, totalFailed, dateStr)
       }
-      catch (error) {
-        console.error('[Monitor] Critical error during execution:', error)
+      else {
+        console.info(`[Monitor] No failures found for ${dateStr}.`)
       }
-    })())
+    }
+    catch (error) {
+      console.error('[Monitor] Critical error during execution:', error)
+      throw error
+    }
   },
 } satisfies ExportedHandler<Env>

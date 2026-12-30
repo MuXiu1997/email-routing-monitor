@@ -1,9 +1,14 @@
 import type { EmailRoutingLogs } from '../types'
 
+interface GraphQLResponse<T> {
+  data?: T
+  errors?: Array<{ message: string, [key: string]: unknown }> | null
+}
+
 export async function queryGraphQL<T>(
   apiToken: string,
   query: string,
-  variables: Record<string, any>,
+  variables: Record<string, unknown>,
 ): Promise<T> {
   const response = await fetch('https://api.cloudflare.com/client/v4/graphql', {
     method: 'POST',
@@ -15,17 +20,23 @@ export async function queryGraphQL<T>(
   })
 
   if (!response.ok) {
-    throw new Error(`Cloudflare API error: ${response.status} ${response.statusText}`)
+    const body = await response.text().catch(() => '')
+    const detail = body ? ` - ${body.slice(0, 500)}` : ''
+    throw new Error(`Cloudflare API error: ${response.status} ${response.statusText}${detail}`)
   }
 
-  const { data, errors } = await response.json() as any
+  const { data, errors } = await response.json() as GraphQLResponse<T>
 
   // Only throw if errors is a non-empty array (ignoring null or empty array)
   if (errors && Array.isArray(errors) && errors.length > 0) {
     throw new Error(`GraphQL Error: ${JSON.stringify(errors)}`)
   }
 
-  return data as T
+  if (data === undefined) {
+    throw new Error('GraphQL Error: missing data in response')
+  }
+
+  return data
 }
 
 export async function getEmailRoutingRawLogs(

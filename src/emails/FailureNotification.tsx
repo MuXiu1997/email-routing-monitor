@@ -96,7 +96,7 @@ export function FailureNotificationEmail({
           </Section>
 
           {failures.map(f => (
-            <FailureCard key={f.messageId || f.sessionId} failure={f} />
+            <FailureCard key={f.sessionId || `${f.messageId}-${f.datetime}`} failure={f} />
           ))}
 
           <Hr style={hr} />
@@ -265,7 +265,7 @@ function DiagnosticSection({
   )
 }
 
-function DiagnosticRow({ label, value }: { label: string, value: any }) {
+function DiagnosticRow({ label, value }: { label: string, value: unknown }) {
   return (
     <div style={{ borderBottom: '1px solid #eee', padding: '4px 0', display: 'flex' }}>
       <span style={{ width: '100px', flexShrink: 0, color: '#888' }}>{label}</span>
