@@ -7,11 +7,12 @@
     "moduleResolution": "Bundler",
     "resolveJsonModule": true,
     "types": ["./worker-configuration.d.ts", "./env.d.ts", "node"],
+    "allowImportingTsExtensions": true,
     "strict": true,
     "noEmit": true,
     "esModuleInterop": true,
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*", "scripts/**/*"]
 }

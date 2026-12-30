@@ -6,5 +6,6 @@ export default antfu({
   react: true,
   rules: {
     'no-console': 'off',
+    'test/no-import-node-test': 'off',
   },
 })
