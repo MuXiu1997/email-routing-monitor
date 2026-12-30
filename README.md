@@ -4,25 +4,25 @@ Cloudflare Worker 用于监控 Cloudflare Email Routing 的转发失败情况。
 
 ## 功能
 
-- 每日定时检查（通过 Cron Trigger）
-- 获取昨日所有转发失败的邮件详情（发件人、收件人、主题、错误详情等）
+- 每日定时检查（通过 Cron Trigger），按 `TIMEZONE` 精确计算昨日完整 24 小时 UTC 查询区间
+- 获取昨日转发失败的邮件详情（发件人、收件人、主题、错误详情等），自动忽略重试后已成功送达的临时失败以及无报错的 Worker `dropped` 日志
 - 通过 Resend API 发送漂亮的 HTML 通知邮件
 
 ## 配置
 
-在部署前，请确保在 Cloudflare Worker 中配置了以下环境变量：
+在部署前，请确保在 Cloudflare Worker 中配置了以下环境变量（本地开发可复制 `.dev.vars.example` 为 `.dev.vars`）：
 
 ### 环境变量 (Variables)
 
 - `ZONE_ID`: Cloudflare 域名 Zone ID
 - `TIMEZONE`: 时区（例如 `Asia/Shanghai`），用于计算“昨日”的时间范围
 - `RESEND_FROM`: 发件人地址（需在 Resend 验证）
-- `RESEND_TO`: 接收通知的邮箱地址
 
 ### 机密信息 (Secrets)
 
 - `CF_API_TOKEN`: 具有 `Zone.Email Routing:Read` 和 `Zone.Analytics:Read` 权限的 Cloudflare API 令牌
 - `RESEND_API_KEY`: Resend API Key
+- `RESEND_TO`: 接收通知的邮箱地址（建议填写绕开 Cloudflare Email Routing 的底层真实邮箱）
 
 ## 开发
 
@@ -44,9 +44,15 @@ Cloudflare Worker 用于监控 Cloudflare Email Routing 的转发失败情况。
    pnpm dev:email
    ```
 
-4. 部署：
+4. 运行检查（构建、类型检查、Lint、单元测试）：
+
    ```bash
-   pnpm deploy
+   pnpm check
+   ```
+
+5. 部署：
+   ```bash
+   pnpm run deploy
    ```
 
 ## Cloudflare Email Routing 字段说明
